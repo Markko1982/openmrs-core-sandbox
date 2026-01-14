@@ -284,20 +284,27 @@ public class PatientServiceTest extends BaseContextSensitiveTest {
 
 	@Test
 	public void savePatient_shouldFailIfCpfIdentifierIsMissing() throws Exception {
-		// given: um paciente válido com UM identificador (para não cair na regra antiga
-		// de "precisa ter pelo menos um")
-		Patient patient = createBasicPatient();
+		Context.getAdministrationService()
+				.saveGlobalProperty(new org.openmrs.GlobalProperty("patient.identifier.cpf.required", "true"));
+		try {
+			// given: um paciente válido com UM identificador (para não cair na regra antiga
+			// de "precisa ter pelo menos um")
+			Patient patient = createBasicPatient();
 
-		PatientIdentifierType nonCpfType = patientService.getPatientIdentifierType(1);
-		// (assumimos que esse tipo não é "CPF" nos datasets padrão)
-		PatientIdentifier nonCpfIdentifier = new PatientIdentifier("123-0", nonCpfType, locationService.getLocation(1));
-		nonCpfIdentifier.setPreferred(true);
-		patient.addIdentifier(nonCpfIdentifier);
+			PatientIdentifierType nonCpfType = patientService.getPatientIdentifierType(1);
+			// (assumimos que esse tipo não é "CPF" nos datasets padrão)
+			PatientIdentifier nonCpfIdentifier = new PatientIdentifier("123-0", nonCpfType,
+					locationService.getLocation(1));
+			nonCpfIdentifier.setPreferred(true);
+			patient.addIdentifier(nonCpfIdentifier);
 
-		// when + then: salvar deve falhar porque falta um identificador do tipo CPF
-		APIException ex = assertThrows(APIException.class, () -> patientService.savePatient(patient));
-		assertThat(ex.getMessage(), containsString("CPF"));
-
+			// when + then: salvar deve falhar porque falta um identificador do tipo CPF
+			APIException ex = assertThrows(APIException.class, () -> patientService.savePatient(patient));
+			assertThat(ex.getMessage(), containsString("CPF"));
+		} finally {
+			Context.getAdministrationService()
+					.saveGlobalProperty(new org.openmrs.GlobalProperty("patient.identifier.cpf.required", "false"));
+		}
 	}
 
 	/**
@@ -2166,16 +2173,30 @@ public class PatientServiceTest extends BaseContextSensitiveTest {
 
 	@Test
 	public void voidPatientIdentifier_shouldVoidGivenPatientIdentifierWithGivenReason() throws Exception {
-		Patient patient = patientService.getPatientIdentifier(3).getPatient();
-		int oldActiveIdentifierSize = patient.getActiveIdentifiers().size();
 		PatientIdentifier patientIdentifierToVoid = patientService.getPatientIdentifier(3);
+		Patient patient = patientIdentifierToVoid.getPatient();
+
+		// ensure we are not trying to void the last active patient identifier
+		if (patient.getActiveIdentifiers().size() == 1) {
+			PatientIdentifier extra = new PatientIdentifier("temp-" + System.currentTimeMillis(),
+					patientService.getPatientIdentifierType(4), locationService.getLocation(1));
+			extra.setPatient(patient);
+			patientService.savePatientIdentifier(extra);
+
+			// IMPORTANT: reload from DB so the collection isn't stale
+			Context.flushSession();
+			Context.clearSession();
+
+			patientIdentifierToVoid = patientService.getPatientIdentifier(3);
+			patient = patientIdentifierToVoid.getPatient();
+		}
+
+		int oldActiveIdentifierSize = patient.getActiveIdentifiers().size();
 
 		PatientIdentifier voidedIdentifier = patientService.voidPatientIdentifier(patientIdentifierToVoid, "Testing");
-		// was the void reason set
 		assertEquals("Testing", voidedIdentifier.getVoidReason());
-		// patient's active identifiers must have reduced by 1 if the identifier
-		// was successfully voided
-		assertEquals(oldActiveIdentifierSize - 1, patient.getActiveIdentifiers().size());
+		assertEquals(oldActiveIdentifierSize - 1,
+				patientService.getPatient(patient.getPatientId()).getActiveIdentifiers().size());
 	}
 
 	@Test

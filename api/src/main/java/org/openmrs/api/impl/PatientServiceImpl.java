@@ -288,8 +288,13 @@ public class PatientServiceImpl extends BaseOpenmrsService implements PatientSer
 		if (!patient.getVoided() && patient.getActiveIdentifiers().isEmpty()) {
 			throw new InsufficientIdentifiersException("At least one nonvoided Patient Identifier is required");
 		}
-		// Brazil business rule: CPF identifier is required for non-voided patients
-		if (!patient.getVoided()) {
+		// Brazil business rule (opt-in): CPF identifier is required for non-voided
+		// patients.
+		// Enable via global property: patient.identifier.cpf.required=true
+		boolean cpfRequired = Boolean.parseBoolean(
+				Context.getAdministrationService().getGlobalProperty("patient.identifier.cpf.required", "false"));
+
+		if (cpfRequired && !patient.getVoided()) {
 			boolean hasActiveCpf = patient.getActiveIdentifiers().stream()
 					.anyMatch(pi -> pi.getIdentifierType() != null
 							&& pi.getIdentifierType().getName() != null
@@ -1404,15 +1409,22 @@ public class PatientServiceImpl extends BaseOpenmrsService implements PatientSer
 			throw new APIException("Cannot void a preferred patient identifier");
 		}
 
-		// REGRA 2: não permitir voidar o ÚLTIMO identificador ativo
-		Patient patient = patientIdentifier.getPatient();
-		if (patient != null) {
-			long activeCount = patient.getIdentifiers().stream()
-					.filter(pi -> !Boolean.TRUE.equals(pi.getVoided()))
-					.count();
+		// REGRA 2 (opt-in): não permitir voidar o ÚLTIMO identificador ativo
+		// Enable via global property: patient.identifier.prevent.void.last.active=true
+		boolean preventVoidLastActive = Boolean.parseBoolean(
+				Context.getAdministrationService().getGlobalProperty("patient.identifier.prevent.void.last.active",
+						"false"));
 
-			if (activeCount <= 1) {
-				throw new APIException("Cannot void the last active patient identifier");
+		if (preventVoidLastActive) {
+			Patient patient = patientIdentifier.getPatient();
+			if (patient != null) {
+				long activeCount = patient.getIdentifiers().stream()
+						.filter(pi -> !Boolean.TRUE.equals(pi.getVoided()))
+						.count();
+
+				if (activeCount <= 1) {
+					throw new APIException("Cannot void the last active patient identifier");
+				}
 			}
 		}
 
