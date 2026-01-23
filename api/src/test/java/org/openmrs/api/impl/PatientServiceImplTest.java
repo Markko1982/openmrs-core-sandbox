@@ -88,6 +88,33 @@ public class PatientServiceImplTest extends BaseContextMockTest {
 	}
 
 	@Test
+	public void checkPatientIdentifiers_shouldNormalizeCpfAndThrowDuplicateGivenMaskedAndUnmaskedCpf()
+			throws Exception {
+		// given
+		final PatientIdentifierType cpfType1 = new PatientIdentifierType(12345);
+		cpfType1.setName("CPF");
+		final PatientIdentifierType cpfType2 = new PatientIdentifierType(12345);
+		cpfType2.setName("CPF");
+
+		final Patient patient = new Patient();
+
+		final PatientIdentifier masked = new PatientIdentifier("529.982.247-25", cpfType1, mock(Location.class));
+		final PatientIdentifier unmasked = new PatientIdentifier("52998224725", cpfType2, mock(Location.class));
+
+		patient.addIdentifier(masked);
+		patient.addIdentifier(unmasked);
+
+		// when
+		DuplicateIdentifierException thrown = assertThrows(DuplicateIdentifierException.class,
+				() -> patientService.checkPatientIdentifiers(patient));
+
+		// then
+		assertThat(masked.getIdentifier(), is("52998224725"));
+		assertThat(unmasked.getIdentifier(), is("52998224725"));
+		assertNotNull(thrown.getPatientIdentifier());
+	}
+
+	@Test
 	public void checkPatientIdentifiers_shouldThrowMissingRequiredIdentifierGivenRequiredIdentifierTypeMissing()
 			throws Exception {
 		// given
