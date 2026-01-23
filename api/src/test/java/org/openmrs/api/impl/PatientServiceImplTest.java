@@ -48,6 +48,7 @@ import org.openmrs.api.InsufficientIdentifiersException;
 import org.openmrs.api.LocationService;
 import org.openmrs.api.MissingRequiredIdentifierException;
 import org.openmrs.api.ObsService;
+import org.openmrs.api.PatientIdentifierException;
 import org.openmrs.api.PatientServiceTest;
 import org.openmrs.api.context.UserContext;
 import org.openmrs.api.db.PatientDAO;
@@ -112,6 +113,22 @@ public class PatientServiceImplTest extends BaseContextMockTest {
 		assertThat(masked.getIdentifier(), is("52998224725"));
 		assertThat(unmasked.getIdentifier(), is("52998224725"));
 		assertNotNull(thrown.getPatientIdentifier());
+	}
+
+	@Test
+	public void checkPatientIdentifiers_shouldThrowPatientIdentifierExceptionGivenInvalidCpf() throws Exception {
+		// given
+		final PatientIdentifierType cpfType = new PatientIdentifierType(12345);
+		cpfType.setName("CPF");
+
+		final Patient patient = new Patient();
+		patient.addIdentifier(new PatientIdentifier("111.111.111-11", cpfType, mock(Location.class)));
+
+		// when + then
+		PatientIdentifierException thrown = assertThrows(PatientIdentifierException.class,
+				() -> patientService.checkPatientIdentifiers(patient));
+
+		assertThat(thrown.getMessage(), containsString("Invalid CPF"));
 	}
 
 	@Test
